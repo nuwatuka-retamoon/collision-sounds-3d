@@ -1,0 +1,1098 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>綺麗な衝突音 3D</title>
+    <style>
+      :root {
+        --bg: #f4f1ea;
+        --panel: #fffdf8;
+        --ink: #23211c;
+        --ink-soft: #5c574c;
+        --line: #ddd5c4;
+        --accent: #0e7a6d;
+        --accent-ink: #ffffff;
+        --stage-bg: #10151d;
+        --stage-line: #2a3444;
+        --chip: #ece7da;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #17181a;
+          --panel: #212226;
+          --ink: #ece9e2;
+          --ink-soft: #a8a49a;
+          --line: #3a3b40;
+          --accent: #2fbfa9;
+          --accent-ink: #0c2420;
+          --stage-bg: #0b0f16;
+          --stage-line: #232c3b;
+          --chip: #2c2d31;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+        line-height: 1.6;
+      }
+      button, select, input { font: inherit; color: inherit; }
+      button, select, input[type="range"] { min-height: 2.25rem; }
+      main {
+        max-width: 62rem;
+        margin: 0 auto;
+        padding: 1rem clamp(0.75rem, 3vw, 1.5rem) 2.5rem;
+      }
+      h1 { font-size: 1.45rem; margin: 0.5rem 0 0.25rem; letter-spacing: 0.02em; }
+      .lead { margin: 0 0 1rem; color: var(--ink-soft); font-size: 0.95rem; }
+
+      .stage-wrap {
+        aspect-ratio: 4 / 3;
+        max-height: 68vh;
+        width: 100%;
+        margin: 0 auto;
+        background: radial-gradient(120% 90% at 50% 30%, #26313f 0%, var(--stage-bg) 62%);
+        border: 1px solid var(--stage-line);
+        border-radius: 10px;
+        overflow: hidden;
+        position: relative;
+      }
+      @media (min-width: 44rem) { .stage-wrap { aspect-ratio: 16 / 10; } }
+      .stage-wrap canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+      .stage-hint {
+        position: absolute; inset: auto 0 0.6rem 0; text-align: center;
+        color: #cfe3de; font-size: 0.85rem; pointer-events: none;
+        opacity: 0; transition: opacity 0.4s;
+      }
+      .stage-hint.show { opacity: 0.9; }
+      .webgl-fallback {
+        position: absolute; inset: 0; display: none; place-items: center;
+        color: #cfe3de; padding: 1.5rem; text-align: center; font-size: 0.95rem;
+      }
+      .webgl-fallback.show { display: grid; }
+
+      .panel {
+        margin-top: 1rem; background: var(--panel); border: 1px solid var(--line);
+        border-radius: 10px; padding: 1rem 1.1rem 1.1rem;
+      }
+      .grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+        gap: 0.9rem 1.4rem;
+      }
+      .sound-row {
+        display: grid; grid-template-columns: 1fr 1fr;
+        gap: 0.9rem 1.4rem; margin-top: 0.9rem;
+      }
+      .sound-row .field { min-width: 0; }
+      @media (max-width: 30rem) {
+        .sound-row { gap: 0.9rem 0.6rem; }
+        .sound-row .field label { font-size: 0.82rem; }
+      }
+      .field label {
+        display: flex; justify-content: space-between; align-items: baseline;
+        font-size: 0.9rem; font-weight: 600; margin-bottom: 0.3rem;
+      }
+      .field label .val { font-weight: 400; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+      select {
+        width: 100%; padding: 0.35rem 0.5rem; border: 1px solid var(--line);
+        border-radius: 6px; background: var(--panel);
+      }
+      input[type="range"] { width: 100%; accent-color: var(--accent); }
+      .field .hint { margin: 0.3rem 0 0; font-size: 0.8rem; color: var(--ink-soft); }
+      .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+      .actions button {
+        padding: 0.45rem 1.1rem; border-radius: 6px; border: 1px solid var(--line);
+        background: var(--chip); cursor: pointer; min-height: 2.75rem;
+      }
+      .actions button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+      .actions button:active { transform: translateY(1px); }
+      .actions button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+      .preview { margin-top: 1.2rem; }
+      .preview h2 { font-size: 0.95rem; margin: 0 0 0.5rem; }
+      .preview .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+      .preview button {
+        padding: 0.4rem 0.95rem; border-radius: 999px; border: 1px solid var(--line);
+        background: var(--panel); cursor: pointer; font-size: 0.9rem; min-height: 2.5rem;
+      }
+      .preview button:hover { border-color: var(--accent); }
+      .preview .group-label { width: 100%; font-size: 0.8rem; font-weight: 600; color: var(--ink-soft); margin-top: 0.35rem; }
+      .preview .group-label:first-child { margin-top: 0; }
+      .note { margin-top: 1rem; font-size: 0.85rem; color: var(--ink-soft); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>綺麗な衝突音 3D</h1>
+      <p class="lead">透明なガラスコップの中で、クリアカラーのガラスボール（球体）が跳ね回る3D版です。ボールがコップの内側や底、ボール同士にぶつかるたび、Web Audio でその場で合成した音が鳴ります。サンプル音源は使っていません。衝突が強いほど大きく、当たった位置で音程が少し変わります。音色は定番6種に、拍子木・木魚・将棋の駒などの木の音9種と、音階で鳴る木琴・マリンバを加えた全17種。視点は固定で、ズームや回転操作はありません。</p>
+
+      <div class="stage-wrap" id="stageWrap">
+        <div class="webgl-fallback" id="webglFallback">3Dステージを表示できませんでした（ライブラリの読み込みに失敗したか、WebGL が使えない環境です）。通信環境を確認して、開き直してみてください。</div>
+        <div class="stage-hint" id="stageHint">画面をタップ／クリックすると音が出ます</div>
+      </div>
+
+      <section class="panel" aria-label="設定">
+        <div class="grid">
+          <div class="field">
+            <label for="countRange">ボールの数 <span class="val" id="countVal">8 個</span></label>
+            <input type="range" id="countRange" min="1" max="30" step="1" value="8" />
+          </div>
+          <div class="field">
+            <label for="volumeRange">音量 <span class="val" id="volumeVal">70%</span></label>
+            <input type="range" id="volumeRange" min="0" max="100" step="1" value="70" />
+          </div>
+          <div class="field">
+            <label for="restRange">反発係数 <span class="val" id="restVal">0.98</span></label>
+            <input type="range" id="restRange" min="0.50" max="1.00" step="0.01" value="0.98" />
+            <p class="hint">コップとボール同士、両方の跳ね返りの強さです。1.00 で減衰なし。</p>
+          </div>
+          <div class="field">
+            <label for="speedRange">速さ <span class="val" id="speedVal">1.00×</span></label>
+            <input type="range" id="speedRange" min="0.40" max="1.80" step="0.05" value="1" />
+            <p class="hint">シミュレーション全体の速さです。</p>
+          </div>
+        </div>
+        <div class="sound-row">
+          <div class="field">
+            <label for="wallSound">壁に当たる音</label>
+            <select id="wallSound">
+              <optgroup label="定番">
+                <option value="crystal" selected>クリスタル</option>
+                <option value="glass">グラス</option>
+                <option value="bowl">金属ボウル</option>
+                <option value="wood">木</option>
+                <option value="drop">水滴</option>
+                <option value="chime">風鈴</option>
+              </optgroup>
+              <optgroup label="木の音">
+                <option value="hyoshigi">拍子木</option>
+                <option value="woodblock">ウッドブロック</option>
+                <option value="castanet">カスタネット</option>
+                <option value="branch">枝が折れる</option>
+                <option value="knock">ドアノック</option>
+                <option value="bamboo">竹の筒</option>
+                <option value="mokugyo">木魚</option>
+                <option value="logdrum">ログドラム</option>
+                <option value="shogi">将棋の駒</option>
+              </optgroup>
+              <optgroup label="鍵盤（音階で鳴る）">
+                <option value="xylophone">木琴</option>
+                <option value="marimba">マリンバ</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ballSound">ボール同士の音</label>
+            <select id="ballSound">
+              <optgroup label="定番">
+                <option value="glass" selected>グラス</option>
+                <option value="crystal">クリスタル</option>
+                <option value="bowl">金属ボウル</option>
+                <option value="wood">木</option>
+                <option value="drop">水滴</option>
+                <option value="chime">風鈴</option>
+              </optgroup>
+              <optgroup label="木の音">
+                <option value="hyoshigi">拍子木</option>
+                <option value="woodblock">ウッドブロック</option>
+                <option value="castanet">カスタネット</option>
+                <option value="branch">枝が折れる</option>
+                <option value="knock">ドアノック</option>
+                <option value="bamboo">竹の筒</option>
+                <option value="mokugyo">木魚</option>
+                <option value="logdrum">ログドラム</option>
+                <option value="shogi">将棋の駒</option>
+              </optgroup>
+              <optgroup label="鍵盤（音階で鳴る）">
+                <option value="xylophone">木琴</option>
+                <option value="marimba">マリンバ</option>
+              </optgroup>
+            </select>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" id="pauseBtn">一時停止</button>
+          <button type="button" id="resetBtn">ボールを入れ直す</button>
+          <button type="button" id="leavesBtn" aria-pressed="false">木の葉（環境音）：オフ</button>
+        </div>
+
+        <div class="preview">
+          <h2>音色を試聴</h2>
+          <div class="row">
+            <span class="group-label">定番</span>
+            <button type="button" data-preview="crystal">クリスタル</button>
+            <button type="button" data-preview="glass">グラス</button>
+            <button type="button" data-preview="bowl">金属ボウル</button>
+            <button type="button" data-preview="wood">木</button>
+            <button type="button" data-preview="drop">水滴</button>
+            <button type="button" data-preview="chime">風鈴</button>
+            <span class="group-label">木の音</span>
+            <button type="button" data-preview="hyoshigi">拍子木</button>
+            <button type="button" data-preview="woodblock">ウッドブロック</button>
+            <button type="button" data-preview="castanet">カスタネット</button>
+            <button type="button" data-preview="branch">枝が折れる</button>
+            <button type="button" data-preview="knock">ドアノック</button>
+            <button type="button" data-preview="bamboo">竹の筒</button>
+            <button type="button" data-preview="mokugyo">木魚</button>
+            <button type="button" data-preview="logdrum">ログドラム</button>
+            <button type="button" data-preview="shogi">将棋の駒</button>
+            <span class="group-label">鍵盤（音階で鳴る）</span>
+            <button type="button" data-preview="xylophone">木琴</button>
+            <button type="button" data-preview="marimba">マリンバ</button>
+          </div>
+        </div>
+        <p class="note">ステージをクリック／タップすると、その場所からボールが弾けます。音はブラウザの仕様で、最初の操作のあとに有効になります。「木の葉（環境音）」は衝突音ではなく、風で葉が揺れる音を流し続けるトグルです。拍子木・カスタネット・木魚には合成リバーブが強めにかかります。ボールは球体のみで、色と大きさは増やすときに今出ていないものが優先されます。コップは円筒形で、壁の判定は中心からの水平距離、底は平面で解いています。</p>
+      </section>
+    </main>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.158.0/three.min.js"></script>
+    <script>
+      "use strict";
+
+      /* ================= Audio: all synthesized, no samples (ported from the 2D space) ================= */
+      var actx = null;
+      var master = null;
+      var noiseBuf = null;
+      var convolver = null;
+      var activeVoices = 0;
+      var MAX_VOICES = 28;
+
+      function makeImpulse() {
+        var len = Math.floor(actx.sampleRate * 2.2);
+        var buf = actx.createBuffer(2, len, actx.sampleRate);
+        for (var ch = 0; ch < 2; ch++) {
+          var d = buf.getChannelData(ch);
+          for (var i = 0; i < len; i++) {
+            d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+          }
+        }
+        return buf;
+      }
+
+      function ensureAudio() {
+        if (!actx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          actx = new AC();
+          var comp = actx.createDynamicsCompressor();
+          comp.threshold.value = -18;
+          comp.ratio.value = 6;
+          comp.connect(actx.destination);
+          master = actx.createGain();
+          master.gain.value = parseFloat(volumeRange.value) / 100 * 0.9;
+          master.connect(comp);
+          convolver = actx.createConvolver();
+          convolver.buffer = makeImpulse();
+          var wet = actx.createGain();
+          wet.gain.value = 0.9;
+          convolver.connect(wet); wet.connect(master);
+          noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
+          var d = noiseBuf.getChannelData(0);
+          for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
+        if (actx.state === "suspended") actx.resume();
+        return true;
+      }
+
+      function route(g, rev) {
+        g.connect(master);
+        if (rev && rev > 0 && convolver) {
+          var send = actx.createGain();
+          send.gain.value = rev;
+          g.connect(send); send.connect(convolver);
+        }
+      }
+
+      function partial(freq, gainPeak, decay, type, opts) {
+        if (activeVoices > MAX_VOICES) return;
+        opts = opts || {};
+        var t0 = actx.currentTime + (opts.delay || 0);
+        var osc = actx.createOscillator();
+        osc.type = type || "sine";
+        osc.frequency.value = freq;
+        var g = actx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(Math.max(gainPeak, 0.0002), t0 + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+        osc.connect(g); route(g, opts.rev);
+        activeVoices++;
+        osc.onended = function () { activeVoices--; };
+        osc.start(t0); osc.stop(t0 + decay + 0.05);
+      }
+
+      function noiseHit(gainPeak, decay, filterFreq, type, opts) {
+        if (activeVoices > MAX_VOICES) return;
+        opts = opts || {};
+        var t0 = actx.currentTime + (opts.delay || 0);
+        var src = actx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.playbackRate.value = 0.9 + Math.random() * 0.2;
+        var f = actx.createBiquadFilter();
+        f.type = type || "highpass";
+        f.frequency.value = filterFreq;
+        if (opts.q) f.Q.value = opts.q;
+        var g = actx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(Math.max(gainPeak, 0.0002), t0 + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+        src.connect(f); f.connect(g); route(g, opts.rev);
+        activeVoices++;
+        src.onended = function () { activeVoices--; };
+        src.start(t0); src.stop(t0 + decay + 0.05);
+      }
+
+      var CHIME_SCALE = [1568, 1760, 2093, 2349, 2637, 3136];
+      var BAR_SCALE = [523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50];
+
+      function barNote(position, octaveDown) {
+        var idx = Math.floor(Math.min(Math.max(position, 0), 0.999) * BAR_SCALE.length);
+        var f = BAR_SCALE[idx];
+        return octaveDown ? f / 2 : f;
+      }
+
+      function playSound(kind, strength, position) {
+        if (!ensureAudio()) return;
+        var vol = 0.08 + strength * 0.6;
+        var pf = 0.88 + position * 0.28;
+        var i, f;
+        switch (kind) {
+          case "crystal":
+            f = 1568 * pf;
+            partial(f, vol, 1.9);
+            partial(f * 2.00, vol * 0.45, 1.4);
+            partial(f * 2.74, vol * 0.34, 1.0);
+            partial(f * 3.76, vol * 0.20, 0.7);
+            noiseHit(vol * 0.25, 0.03, 5000);
+            break;
+          case "glass":
+            f = 2637 * pf;
+            partial(f, vol * 0.8, 0.65);
+            partial(f * 1.48, vol * 0.4, 0.45);
+            partial(f * 2.09, vol * 0.28, 0.32);
+            partial(f * 2.94, vol * 0.16, 0.22);
+            noiseHit(vol * 0.3, 0.025, 6000);
+            break;
+          case "bowl":
+            f = 523 * pf;
+            partial(f, vol, 3.2);
+            partial(f * 2.76, vol * 0.5, 2.4);
+            partial(f * 5.40, vol * 0.26, 1.5);
+            partial(f * 8.93, vol * 0.12, 0.8);
+            noiseHit(vol * 0.15, 0.03, 3000);
+            break;
+          case "wood":
+            f = 392 * pf;
+            partial(f, vol * 0.9, 0.2, "triangle");
+            partial(f * 2.0, vol * 0.25, 0.1, "sine");
+            noiseHit(vol * 0.7, 0.05, 900, "bandpass");
+            break;
+          case "drop": {
+            if (activeVoices > MAX_VOICES) break;
+            var t0 = actx.currentTime;
+            var osc = actx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(880 * pf, t0);
+            osc.frequency.exponentialRampToValueAtTime(240 * pf, t0 + 0.22);
+            var g = actx.createGain();
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38);
+            osc.connect(g); g.connect(master);
+            activeVoices++;
+            osc.onended = function () { activeVoices--; };
+            osc.start(t0); osc.stop(t0 + 0.45);
+            break;
+          }
+          case "chime": {
+            var picks = [];
+            while (picks.length < 2) {
+              var n = CHIME_SCALE[Math.floor(Math.random() * CHIME_SCALE.length)];
+              if (picks.indexOf(n) === -1) picks.push(n);
+            }
+            for (i = 0; i < picks.length; i++) {
+              var cf = picks[i] * (0.97 + position * 0.06);
+              var dl = i * (0.05 + Math.random() * 0.1);
+              partial(cf, vol * 0.75, 2.6, "sine", { delay: dl });
+              partial(cf * 2.76, vol * 0.28, 1.6, "sine", { delay: dl });
+              partial(cf * 5.40, vol * 0.10, 0.9, "sine", { delay: dl });
+            }
+            break;
+          }
+          case "hyoshigi": {
+            var REV = 0.55;
+            for (i = 0; i < 2; i++) {
+              var dl2 = i * 0.17, gv = vol * (i === 0 ? 1 : 0.65);
+              noiseHit(gv * 0.95, 0.07, 820 * pf, "bandpass", { delay: dl2, q: 1.2, rev: REV });
+              partial(545 * pf, gv * 0.5, 0.18, "sine", { delay: dl2, rev: REV });
+              partial(770 * pf, gv * 0.3, 0.12, "sine", { delay: dl2, rev: REV });
+              partial(288 * pf, gv * 0.35, 0.25, "sine", { delay: dl2, rev: REV });
+            }
+            break;
+          }
+          case "woodblock":
+            partial(840 * pf, vol * 0.85, 0.12, "sine", { rev: 0.08 });
+            partial(1240 * pf, vol * 0.4, 0.08, "sine", { rev: 0.08 });
+            noiseHit(vol * 0.4, 0.03, 1800 * pf, "bandpass", { q: 1.1, rev: 0.08 });
+            break;
+          case "castanet": {
+            var REV2 = 0.5;
+            for (i = 0; i < 2; i++) {
+              var dl3 = i * 0.10, gv2 = vol * (i === 0 ? 1 : 0.7);
+              noiseHit(gv2 * 0.9, 0.04, 1500 * pf, "bandpass", { delay: dl3, q: 1.5, rev: REV2 });
+              partial(925 * pf, gv2 * 0.35, 0.07, "sine", { delay: dl3, rev: REV2 });
+              partial(620 * pf, gv2 * 0.3, 0.09, "sine", { delay: dl3, rev: REV2 });
+            }
+            break;
+          }
+          case "branch":
+            noiseHit(vol * 0.8, 0.05, 2000 * pf, "highpass", { rev: 0.05 });
+            noiseHit(vol * 0.85, 0.07, 900 * pf, "bandpass", { delay: 0.06, q: 1.0, rev: 0.05 });
+            noiseHit(vol * 0.9, 0.12, 480 * pf, "bandpass", { delay: 0.13, q: 1.0, rev: 0.05 });
+            partial(210 * pf, vol * 0.4, 0.15, "triangle", { delay: 0.1, rev: 0.05 });
+            break;
+          case "knock":
+            for (i = 0; i < 2; i++) {
+              var dl4 = i * 0.22, gv3 = vol * (i === 0 ? 1 : 0.85);
+              partial(262 * pf, gv3 * 0.75, 0.14, "triangle", { delay: dl4, rev: 0.1 });
+              partial(554 * pf, gv3 * 0.3, 0.09, "sine", { delay: dl4, rev: 0.1 });
+              partial(784 * pf, gv3 * 0.18, 0.06, "sine", { delay: dl4, rev: 0.1 });
+              noiseHit(gv3 * 0.35, 0.03, 1550 * pf, "bandpass", { delay: dl4, q: 1.0, rev: 0.1 });
+            }
+            break;
+          case "bamboo":
+            partial(690 * pf, vol * 0.65, 0.3, "sine", { rev: 0.12 });
+            partial(1030 * pf, vol * 0.3, 0.2, "sine", { rev: 0.12 });
+            partial(1560 * pf, vol * 0.18, 0.12, "sine", { rev: 0.12 });
+            noiseHit(vol * 0.3, 0.03, 2400 * pf, "bandpass", { q: 1.2, rev: 0.12 });
+            break;
+          case "mokugyo": {
+            if (activeVoices <= MAX_VOICES) {
+              var t1 = actx.currentTime;
+              var o1 = actx.createOscillator();
+              o1.type = "sine";
+              o1.frequency.setValueAtTime(205 * pf, t1);
+              o1.frequency.exponentialRampToValueAtTime(140 * pf, t1 + 0.18);
+              var g1 = actx.createGain();
+              g1.gain.setValueAtTime(0.0001, t1);
+              g1.gain.exponentialRampToValueAtTime(vol * 0.95, t1 + 0.01);
+              g1.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.42);
+              o1.connect(g1); route(g1, 0.55);
+              activeVoices++;
+              o1.onended = function () { activeVoices--; };
+              o1.start(t1); o1.stop(t1 + 0.5);
+            }
+            partial(382 * pf, vol * 0.25, 0.15, "sine", { rev: 0.55 });
+            noiseHit(vol * 0.4, 0.05, 480 * pf, "bandpass", { q: 1.2, rev: 0.55 });
+            break;
+          }
+          case "logdrum":
+            partial(196 * pf, vol * 0.85, 0.5, "sine", { rev: 0.1 });
+            partial(392 * pf, vol * 0.35, 0.35, "sine", { rev: 0.1 });
+            partial(587 * pf, vol * 0.2, 0.22, "sine", { rev: 0.1 });
+            noiseHit(vol * 0.3, 0.04, 900, "lowpass", { rev: 0.1 });
+            break;
+          case "shogi":
+            noiseHit(vol * 0.95, 0.016, 4200 * pf, "bandpass", { q: 1.4, rev: 0.15 });
+            noiseHit(vol * 0.5, 0.02, 5200, "highpass", { rev: 0.15 });
+            partial(2310 * pf, vol * 0.4, 0.03, "sine", { rev: 0.15 });
+            partial(3410 * pf, vol * 0.25, 0.02, "sine", { rev: 0.15 });
+            partial(318 * pf, vol * 0.28, 0.5, "sine", { rev: 0.15 });
+            partial(523 * pf, vol * 0.18, 0.35, "sine", { rev: 0.15 });
+            break;
+          case "xylophone": {
+            f = barNote(position, false);
+            partial(f, vol, 0.55, "sine", { rev: 0.08 });
+            partial(f * 3.98, vol * 0.45, 0.18, "sine", { rev: 0.08 });
+            partial(f * 9.96, vol * 0.16, 0.07, "sine", { rev: 0.08 });
+            partial(f * 2.00, vol * 0.10, 0.3, "sine", { rev: 0.08 });
+            noiseHit(vol * 0.15, 0.015, 2500, "bandpass", { q: 1.0, rev: 0.08 });
+            break;
+          }
+          case "marimba": {
+            f = barNote(position, true);
+            partial(f, vol, 1.3, "sine", { rev: 0.1 });
+            partial(f * 3.92, vol * 0.28, 0.5, "sine", { rev: 0.1 });
+            partial(f * 9.24, vol * 0.08, 0.2, "sine", { rev: 0.1 });
+            partial(f * 2.00, vol * 0.16, 0.8, "sine", { rev: 0.1 });
+            noiseHit(vol * 0.1, 0.02, 1200, "bandpass", { q: 1.0, rev: 0.1 });
+            break;
+          }
+        }
+      }
+
+      /* ================= 木の葉 ambience ================= */
+      var leaves = { on: false, nodes: null, timer: null };
+
+      function leavesRustle() {
+        if (!leaves.on) return;
+        noiseHit(0.02 + Math.random() * 0.045, 0.15 + Math.random() * 0.2,
+          1100 + Math.random() * 1400, "bandpass", { q: 0.9, rev: 0.2 });
+        leaves.timer = setTimeout(leavesRustle, 800 + Math.random() * 2400);
+      }
+
+      function startLeaves() {
+        if (!ensureAudio() || leaves.nodes) return;
+        var src = actx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.loop = true;
+        var filt = actx.createBiquadFilter();
+        filt.type = "bandpass";
+        filt.frequency.value = 620;
+        filt.Q.value = 0.7;
+        var g = actx.createGain();
+        g.gain.value = 0;
+        g.gain.setTargetAtTime(0.11, actx.currentTime, 0.8);
+        var lfoAmp = actx.createOscillator(); lfoAmp.type = "sine"; lfoAmp.frequency.value = 0.08;
+        var lfoAmpG = actx.createGain(); lfoAmpG.gain.value = 0.05;
+        lfoAmp.connect(lfoAmpG); lfoAmpG.connect(g.gain);
+        var lfoBand = actx.createOscillator(); lfoBand.type = "sine"; lfoBand.frequency.value = 0.05;
+        var lfoBandG = actx.createGain(); lfoBandG.gain.value = 260;
+        lfoBand.connect(lfoBandG); lfoBandG.connect(filt.frequency);
+        src.connect(filt); filt.connect(g); g.connect(master);
+        src.start(); lfoAmp.start(); lfoBand.start();
+        leaves.nodes = { src: src, gain: g, lfoAmp: lfoAmp, lfoBand: lfoBand };
+        leaves.timer = setTimeout(leavesRustle, 600);
+      }
+
+      function stopLeaves() {
+        if (!leaves.nodes) return;
+        var n = leaves.nodes;
+        leaves.nodes = null;
+        if (leaves.timer) { clearTimeout(leaves.timer); leaves.timer = null; }
+        n.gain.gain.setTargetAtTime(0, actx.currentTime, 0.25);
+        setTimeout(function () {
+          try { n.src.stop(); n.lfoAmp.stop(); n.lfoBand.stop(); } catch (e) {}
+          try { n.src.disconnect(); n.gain.disconnect(); } catch (e) {}
+        }, 1200);
+      }
+
+      /* ================= UI refs ================= */
+      var wallSoundSel = document.getElementById("wallSound");
+      var ballSoundSel = document.getElementById("ballSound");
+      var countRange = document.getElementById("countRange");
+      var countVal = document.getElementById("countVal");
+      var volumeRange = document.getElementById("volumeRange");
+      var volumeVal = document.getElementById("volumeVal");
+      var restRange = document.getElementById("restRange");
+      var restVal = document.getElementById("restVal");
+      var speedRange = document.getElementById("speedRange");
+      var speedVal = document.getElementById("speedVal");
+      var stageWrap = document.getElementById("stageWrap");
+      var stageHint = document.getElementById("stageHint");
+
+      /* ================= 3D world constants ================= */
+      var CUP_R = 3.0;        // inner radius of the glass
+      var CUP_H = 5.9;        // glass height — tall enough to bounce freely inside
+      var FLOOR_Y = 0.16;     // top of the glass bottom = physics floor
+      var LID_Y = CUP_H + 1.1; // invisible ceiling so nothing leaves the glass
+      var GRAV = 8.6;         // m/s^2 in world units
+      var rest = 0.98;
+      var speedScale = 1.0;
+      var running = true;
+
+      var COLORS = ["#ff453a", "#0a84ff", "#30d158", "#ffd60a", "#ff375f", "#64d2ff", "#ff9f0a", "#bf5af2", "#5e5ce6", "#ac8e68", "#32ade6", "#ff6482", "#a6e22e", "#e8c872"];
+      var SIZE_STAGES = [0.30, 0.36, 0.42, 0.48, 0.54];
+      var balls = [];
+
+      function pickColor() {
+        var counts = COLORS.map(function () { return 0; });
+        for (var i = 0; i < balls.length; i++) {
+          var idx = COLORS.indexOf(balls[i].color);
+          if (idx >= 0) counts[idx]++;
+        }
+        var min = Math.min.apply(null, counts);
+        var cands = [];
+        for (var j = 0; j < counts.length; j++) if (counts[j] === min) cands.push(COLORS[j]);
+        return cands[Math.floor(Math.random() * cands.length)];
+      }
+      function stageOf(r) {
+        var best = 0, bd = Infinity;
+        for (var i = 0; i < SIZE_STAGES.length; i++) {
+          var d = Math.abs(r - SIZE_STAGES[i]);
+          if (d < bd) { bd = d; best = i; }
+        }
+        return best;
+      }
+      function pickRadius() {
+        var counts = SIZE_STAGES.map(function () { return 0; });
+        for (var i = 0; i < balls.length; i++) counts[stageOf(balls[i].r)]++;
+        var min = Math.min.apply(null, counts);
+        var cands = [];
+        for (var j = 0; j < counts.length; j++) if (counts[j] === min) cands.push(j);
+        var stage = cands[Math.floor(Math.random() * cands.length)];
+        return SIZE_STAGES[stage] + (Math.random() - 0.5) * 0.03;
+      }
+
+      function makeBall() {
+        var r = pickRadius();
+        var ang = Math.random() * Math.PI * 2;
+        var rad = Math.random() * (CUP_R - r) * 0.62;
+        return {
+          x: Math.cos(ang) * rad,
+          y: FLOOR_Y + r + 1.2 + Math.random() * 2.6,
+          z: Math.sin(ang) * rad,
+          vx: (Math.random() - 0.5) * 3.4,
+          vy: (Math.random() - 0.5) * 1.2,
+          vz: (Math.random() - 0.5) * 3.4,
+          r: r,
+          color: pickColor(),
+          lastSnd: 0,
+          mesh: null
+        };
+      }
+
+      function strengthOf(speed) {
+        return Math.min(1, Math.max(0.06, speed / 5.2));
+      }
+      // hit position 0..1 for pitch: project world x across the cup
+      function posOf(x) {
+        return Math.min(1, Math.max(0, (x / CUP_R) * 0.5 + 0.5));
+      }
+
+      /* ---- solver: substeps + iterations, mirroring position correction,
+         resting-contact pass-through (same approach as the 2D space) ---- */
+      var SUBSTEPS = 6;
+      var ITERATIONS = 3;
+      var REST_EPS = 0.09;   // m/s
+      var SND_EPS = 0.55;    // m/s, below this a hit stays silent
+
+      function solveWalls(b) {
+        // floor
+        var minY = FLOOR_Y + b.r;
+        if (b.y < minY) {
+          if (b.vy < 0) {
+            if (-b.vy > SND_EPS) playSound(wallSoundSel.value, strengthOf(-b.vy), posOf(b.x));
+            if (-b.vy > REST_EPS) b.vy = -b.vy * rest;
+          }
+          b.y = 2 * minY - b.y;
+          if (b.y < minY || b.y > LID_Y - b.r) b.y = minY;
+        }
+        // invisible lid above the rim
+        var maxY = LID_Y - b.r;
+        if (b.y > maxY) {
+          if (b.vy > 0) {
+            if (b.vy > SND_EPS) playSound(wallSoundSel.value, strengthOf(b.vy) * 0.7, posOf(b.x));
+            if (b.vy > REST_EPS) b.vy = -b.vy * rest;
+          }
+          b.y = 2 * maxY - b.y;
+          if (b.y < minY || b.y > maxY) b.y = maxY;
+        }
+        // cylindrical wall: horizontal distance from the axis
+        var maxD = CUP_R - b.r;
+        var d2 = b.x * b.x + b.z * b.z;
+        if (d2 > maxD * maxD && d2 > 0) {
+          var d = Math.sqrt(d2);
+          var nx = b.x / d, nz = b.z / d;
+          var vr = b.vx * nx + b.vz * nz; // radial velocity, + = outward
+          if (vr > 0) {
+            if (vr > SND_EPS) playSound(wallSoundSel.value, strengthOf(vr), posOf(b.x));
+            if (vr > REST_EPS) {
+              b.vx -= (1 + rest) * vr * nx;
+              b.vz -= (1 + rest) * vr * nz;
+            }
+          }
+          var nd = 2 * maxD - d; // mirror back inside
+          if (nd < 0 || nd > maxD) nd = maxD;
+          b.x = nx * nd; b.z = nz * nd;
+        }
+      }
+
+      function solvePairs(soundFx) {
+        for (var i = 0; i < balls.length; i++) {
+          for (var j = i + 1; j < balls.length; j++) {
+            var a = balls[i], c = balls[j];
+            var dx = c.x - a.x, dy = c.y - a.y, dz = c.z - a.z;
+            var minD = a.r + c.r;
+            var d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > 0 && d2 < minD * minD) {
+              var d = Math.sqrt(d2);
+              var nx = dx / d, ny = dy / d, nz = dz / d;
+              var ma = a.r * a.r * a.r, mc = c.r * c.r * c.r;
+              var overlap = minD - d;
+              var pushA = overlap * (mc / (ma + mc));
+              var pushC = overlap * (ma / (ma + mc));
+              a.x -= nx * pushA; a.y -= ny * pushA; a.z -= nz * pushA;
+              c.x += nx * pushC; c.y += ny * pushC; c.z += nz * pushC;
+              var rvx = c.vx - a.vx, rvy = c.vy - a.vy, rvz = c.vz - a.vz;
+              var rel = rvx * nx + rvy * ny + rvz * nz;
+              if (rel < 0) {
+                var imp = -(1 + rest) * rel / (1 / ma + 1 / mc);
+                a.vx -= (imp / ma) * nx; a.vy -= (imp / ma) * ny; a.vz -= (imp / ma) * nz;
+                c.vx += (imp / mc) * nx; c.vy += (imp / mc) * ny; c.vz += (imp / mc) * nz;
+                if (soundFx) {
+                  var now = performance.now();
+                  if (rel < -SND_EPS && now - Math.min(a.lastSnd, c.lastSnd) > 60) {
+                    a.lastSnd = c.lastSnd = now;
+                    playSound(ballSoundSel.value, strengthOf(Math.abs(rel)), posOf((a.x + c.x) / 2));
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      function step(dt) {
+        var h = dt / SUBSTEPS;
+        for (var s = 0; s < SUBSTEPS; s++) {
+          var i, it;
+          for (i = 0; i < balls.length; i++) {
+            var b = balls[i];
+            b.vy -= GRAV * h;
+            b.x += b.vx * h;
+            b.y += b.vy * h;
+            b.z += b.vz * h;
+          }
+          for (it = 0; it < ITERATIONS; it++) {
+            for (i = 0; i < balls.length; i++) solveWalls(balls[i]);
+            solvePairs(it === 0);
+          }
+          for (i = 0; i < balls.length; i++) solveWalls(balls[i]);
+        }
+      }
+
+      function explodeAt(px, py, pz) {
+        for (var i = 0; i < balls.length; i++) {
+          var b = balls[i];
+          var dx = b.x - px, dy = b.y - py, dz = b.z - pz;
+          var d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.001;
+          var power = Math.max(0, 1 - d / 5.5) * 4.6;
+          if (power <= 0) continue;
+          b.vx += (dx / d) * power;
+          b.vy += (dy / d) * power + power * 0.35;
+          b.vz += (dz / d) * power;
+        }
+      }
+
+      /* ================= Three.js scene ================= */
+      var renderer = null, scene = null, camera = null;
+      var threeOK = false;
+
+      function makeGradientTexture(w, h, stops) {
+        var cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        var g = cv.getContext("2d");
+        var grad = g.createLinearGradient(0, 0, 0, h);
+        for (var i = 0; i < stops.length; i++) grad.addColorStop(stops[i][0], stops[i][1]);
+        g.fillStyle = grad; g.fillRect(0, 0, w, h);
+        return cv;
+      }
+
+      function makeEnvTexture() {
+        // bright studio softboxes on a mid-gray field -> glass highlights
+        var cv = document.createElement("canvas");
+        cv.width = 1024; cv.height = 512;
+        var g = cv.getContext("2d");
+        var grad = g.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0, "#8fa3b8"); grad.addColorStop(0.55, "#4a5866"); grad.addColorStop(1, "#232a33");
+        g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
+        g.fillStyle = "rgba(255,255,255,0.95)";
+        g.fillRect(90, 40, 200, 130);
+        g.fillRect(620, 30, 260, 110);
+        g.fillStyle = "rgba(190,225,255,0.8)";
+        g.fillRect(400, 90, 120, 200);
+        g.fillStyle = "rgba(255,240,200,0.55)";
+        g.fillRect(830, 180, 90, 150);
+        var tex = new THREE.CanvasTexture(cv);
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      function makeBallMesh(b) {
+        var group = new THREE.Group();
+        var geo = new THREE.SphereGeometry(b.r, 40, 28);
+        // Clear-color glass: transparent physical material with clearcoat.
+        // (Transmission is avoided: the clearcoat approximation stays light
+        // enough for 30 balls and still reads as colored glass.)
+        var mat = new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(b.color),
+          metalness: 0,
+          roughness: 0.06,
+          transparent: true,
+          opacity: 0.52,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.06,
+          envMapIntensity: 1.7,
+          reflectivity: 0.9,
+          depthWrite: false,
+          side: THREE.FrontSide
+        });
+        var shell = new THREE.Mesh(geo, mat);
+        shell.renderOrder = 5;
+        group.add(shell);
+        // saturated inner core gives the color its depth through the shell
+        var core = new THREE.Mesh(
+          new THREE.SphereGeometry(b.r * 0.58, 24, 18),
+          new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color(b.color),
+            metalness: 0, roughness: 0.25,
+            transparent: true, opacity: 0.38,
+            clearcoat: 0.6, envMapIntensity: 0.9, depthWrite: false
+          })
+        );
+        core.renderOrder = 4;
+        group.add(core);
+        // crisp highlight spot toward the key light
+        var hl = new THREE.Mesh(
+          new THREE.SphereGeometry(b.r * 0.20, 12, 10),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false })
+        );
+        hl.position.set(-b.r * 0.38, b.r * 0.48, b.r * 0.52);
+        hl.renderOrder = 6;
+        group.add(hl);
+        group.position.set(b.x, b.y, b.z);
+        return group;
+      }
+
+      function syncMeshes() {
+        if (!threeOK) return;
+        for (var i = 0; i < balls.length; i++) {
+          if (!balls[i].mesh) {
+            balls[i].mesh = makeBallMesh(balls[i]);
+            scene.add(balls[i].mesh);
+          }
+        }
+      }
+
+      function setBallCount(n) {
+        while (balls.length < n) balls.push(makeBall());
+        while (balls.length > n) {
+          var removed = balls.pop();
+          if (removed.mesh && scene) scene.remove(removed.mesh);
+        }
+        syncMeshes();
+      }
+
+      function resetBalls() {
+        var n = balls.length;
+        for (var i = 0; i < balls.length; i++) {
+          if (balls[i].mesh && scene) scene.remove(balls[i].mesh);
+        }
+        balls = [];
+        setBallCount(n);
+        // give the fresh set a lively scatter
+        for (var j = 0; j < balls.length; j++) {
+          balls[j].vx += (Math.random() - 0.5) * 1.6;
+          balls[j].vy += Math.random() * 1.2;
+        }
+      }
+
+      function initThree() {
+        if (!window.THREE) {
+          document.getElementById("webglFallback").classList.add("show");
+          return;
+        }
+        try {
+          renderer = new THREE.WebGLRenderer({ antialias: true });
+        } catch (e) {
+          document.getElementById("webglFallback").classList.add("show");
+          return;
+        }
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        stageWrap.insertBefore(renderer.domElement, stageHint);
+
+        scene = new THREE.Scene();
+        var bgTex = new THREE.CanvasTexture(makeGradientTexture(64, 512, [[0, "#334154"], [0.55, "#1a2330"], [1, "#0d1219"]]));
+        bgTex.colorSpace = THREE.SRGBColorSpace;
+        scene.background = bgTex;
+        scene.environment = makeEnvTexture();
+
+        camera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 100);
+        camera.position.set(0, 4.6, 10.6);   // fixed viewpoint: no controls attached
+        camera.lookAt(0, 2.55, 0);
+
+        var amb = new THREE.AmbientLight(0xdfeaf5, 0.55);
+        scene.add(amb);
+        var key = new THREE.DirectionalLight(0xffffff, 1.6);
+        key.position.set(-4, 8, 5);
+        scene.add(key);
+        var fill = new THREE.DirectionalLight(0xbfd9ff, 0.6);
+        fill.position.set(5, 3, -4);
+        scene.add(fill);
+        var under = new THREE.PointLight(0xffe9c4, 12, 14);
+        under.position.set(0, 0.6, 3.2);
+        scene.add(under);
+
+        // table surface under the glass
+        var table = new THREE.Mesh(
+          new THREE.CircleGeometry(9, 48),
+          new THREE.MeshStandardMaterial({ color: 0x2a3442, roughness: 0.9, metalness: 0 })
+        );
+        table.rotation.x = -Math.PI / 2;
+        table.position.y = -0.02;
+        scene.add(table);
+
+        // ---- the glass cup ----
+        var glassMat = new THREE.MeshPhysicalMaterial({
+          color: 0xeaf6ff, metalness: 0, roughness: 0.03,
+          transparent: true, opacity: 0.13,
+          clearcoat: 1.0, clearcoatRoughness: 0.03,
+          envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide
+        });
+        var wall = new THREE.Mesh(
+          new THREE.CylinderGeometry(CUP_R + 0.05, CUP_R + 0.01, CUP_H, 72, 1, true),
+          glassMat
+        );
+        wall.position.y = FLOOR_Y + CUP_H / 2 - 0.02;
+        wall.renderOrder = 10;
+        scene.add(wall);
+
+        var bottom = new THREE.Mesh(
+          new THREE.CylinderGeometry(CUP_R + 0.06, CUP_R + 0.10, 0.18, 72),
+          new THREE.MeshPhysicalMaterial({
+            color: 0xdff2ff, metalness: 0, roughness: 0.05,
+            transparent: true, opacity: 0.28,
+            clearcoat: 1.0, envMapIntensity: 1.3, depthWrite: false
+          })
+        );
+        bottom.position.y = 0.07;
+        bottom.renderOrder = 9;
+        scene.add(bottom);
+
+        var rim = new THREE.Mesh(
+          new THREE.TorusGeometry(CUP_R + 0.05, 0.045, 14, 90),
+          new THREE.MeshPhysicalMaterial({
+            color: 0xf2faff, metalness: 0, roughness: 0.02,
+            transparent: true, opacity: 0.4,
+            clearcoat: 1.0, envMapIntensity: 1.8, depthWrite: false
+          })
+        );
+        rim.rotation.x = Math.PI / 2;
+        rim.position.y = FLOOR_Y + CUP_H - 0.02;
+        rim.renderOrder = 11;
+        scene.add(rim);
+
+        // faint vertical sheen strips on the glass, sells the cylinder
+        var sheenMat = new THREE.MeshBasicMaterial({
+          color: 0xffffff, transparent: true, opacity: 0.07,
+          depthWrite: false, side: THREE.DoubleSide
+        });
+        for (var sIdx = 0; sIdx < 2; sIdx++) {
+          var sheen = new THREE.Mesh(
+            new THREE.CylinderGeometry(CUP_R + 0.055, CUP_R + 0.055, CUP_H * 0.92, 12, 1, true, sIdx === 0 ? 2.55 : 3.6, 0.30),
+            sheenMat
+          );
+          sheen.position.y = FLOOR_Y + CUP_H / 2 - 0.02;
+          sheen.renderOrder = 10;
+          scene.add(sheen);
+        }
+
+        threeOK = true;
+        resize();
+        syncMeshes();
+      }
+
+      function resize() {
+        if (!threeOK) return;
+        var w = stageWrap.clientWidth, h = stageWrap.clientHeight;
+        if (w === 0 || h === 0) return;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
+      window.addEventListener("resize", resize);
+
+      /* ================= main loop ================= */
+      var lastT = performance.now();
+      var hintShown = false;
+
+      function frame(now) {
+        requestAnimationFrame(frame);
+        var dt = Math.min((now - lastT) / 1000, 0.033);
+        lastT = now;
+        if (running && dt > 0) {
+          step(dt * speedScale);
+        }
+        if (threeOK) {
+          for (var i = 0; i < balls.length; i++) {
+            if (balls[i].mesh) balls[i].mesh.position.set(balls[i].x, balls[i].y, balls[i].z);
+          }
+          renderer.render(scene, camera);
+        }
+        if (!hintShown) {
+          hintShown = true;
+          stageHint.classList.add("show");
+          setTimeout(function () { stageHint.classList.remove("show"); }, 3600);
+        }
+      }
+
+      /* ================= controls ================= */
+      countRange.addEventListener("input", function () {
+        countVal.textContent = countRange.value + " 個";
+        setBallCount(parseInt(countRange.value, 10));
+      });
+      volumeRange.addEventListener("input", function () {
+        volumeVal.textContent = volumeRange.value + "%";
+        if (master) master.gain.value = parseFloat(volumeRange.value) / 100 * 0.9;
+      });
+      restRange.addEventListener("input", function () {
+        rest = parseFloat(restRange.value);
+        restVal.textContent = rest.toFixed(2);
+      });
+      speedRange.addEventListener("input", function () {
+        speedScale = parseFloat(speedRange.value);
+        speedVal.textContent = speedScale.toFixed(2) + "×";
+      });
+
+      var pauseBtn = document.getElementById("pauseBtn");
+      pauseBtn.addEventListener("click", function () {
+        ensureAudio();
+        running = !running;
+        pauseBtn.textContent = running ? "一時停止" : "再開";
+      });
+      document.getElementById("resetBtn").addEventListener("click", function () {
+        ensureAudio();
+        resetBalls();
+      });
+      var leavesBtn = document.getElementById("leavesBtn");
+      leavesBtn.addEventListener("click", function () {
+        leaves.on = !leaves.on;
+        leavesBtn.setAttribute("aria-pressed", leaves.on ? "true" : "false");
+        leavesBtn.textContent = leaves.on ? "木の葉（環境音）：オン" : "木の葉（環境音）：オフ";
+        if (leaves.on) startLeaves(); else stopLeaves();
+      });
+
+      var previewBtns = document.querySelectorAll("[data-preview]");
+      for (var p = 0; p < previewBtns.length; p++) {
+        previewBtns[p].addEventListener("click", function () {
+          playSound(this.getAttribute("data-preview"), 0.75, 0.3 + Math.random() * 0.4);
+        });
+      }
+
+      // tap / click: burst from the tapped point (ray onto the z=0 plane
+      // through the cup axis, clamped inside the glass)
+      var raycaster = null;
+      stageWrap.addEventListener("pointerdown", function (ev) {
+        ensureAudio();
+        stageHint.classList.remove("show");
+        if (!threeOK || !window.THREE) return;
+        if (!raycaster) raycaster = new THREE.Raycaster();
+        var rect = stageWrap.getBoundingClientRect();
+        var nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+        var ny = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera({ x: nx, y: ny }, camera);
+        var plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        var hit = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(plane, hit)) {
+          hit.x = Math.min(CUP_R - 0.4, Math.max(-CUP_R + 0.4, hit.x));
+          hit.y = Math.min(CUP_H - 0.3, Math.max(FLOOR_Y + 0.4, hit.y));
+          explodeAt(hit.x, hit.y, 0);
+        }
+      });
+
+      /* ================= boot ================= */
+      rest = parseFloat(restRange.value);
+      initThree();
+      setBallCount(parseInt(countRange.value, 10));
+      requestAnimationFrame(function (t) { lastT = t; requestAnimationFrame(frame); });
+    </script>
+  </body>
+</html>
