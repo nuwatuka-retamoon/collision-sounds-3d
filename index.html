@@ -56,7 +56,7 @@
         max-height: 68vh;
         width: 100%;
         margin: 0 auto;
-        background: radial-gradient(120% 90% at 50% 30%, #26313f 0%, var(--stage-bg) 62%);
+        background: radial-gradient(120% 90% at 50% 30%, #36485e 0%, var(--stage-bg) 62%);
         border: 1px solid var(--stage-line);
         border-radius: 10px;
         overflow: hidden;
@@ -128,7 +128,7 @@
   <body>
     <main>
       <h1>綺麗な衝突音 3D</h1>
-      <p class="lead">透明なガラスコップの中で、クリアカラーのガラスボール（球体）が跳ね回る3D版です。ボールがコップの内側や底、ボール同士にぶつかるたび、Web Audio でその場で合成した音が鳴ります。サンプル音源は使っていません。衝突が強いほど大きく、当たった位置で音程が少し変わります。音色は定番6種に、拍子木・木魚・将棋の駒などの木の音9種と、音階で鳴る木琴・マリンバを加えた全17種。視点は固定で、ズームや回転操作はありません。</p>
+      <p class="lead">透明なガラスコップの中で、クリアカラーのガラスボール（球体）が跳ね回る3D版です。ボールは屈折率1.5の透過マテリアルで描かれ、向こう側の景色がレンズのように歪んで見えます。コップは二重壁と底で薄いガラスの質感を表現し、柔らかい影と環境の映り込みで質感を出しています。ボールがコップの内側や底、ボール同士にぶつかるたび、Web Audio でその場で合成した音が鳴ります。サンプル音源は使っていません。衝突が強いほど大きく、当たった位置で音程が少し変わります。音色は定番6種に、拍子木・木魚・将棋の駒などの木の音9種と、音階で鳴る木琴・マリンバを加えた全17種。視点は固定で、ズームや回転操作はありません。</p>
 
       <div class="stage-wrap" id="stageWrap">
         <div class="webgl-fallback" id="webglFallback">3Dステージを表示できませんでした（ライブラリの読み込みに失敗したか、WebGL が使えない環境です）。通信環境を確認して、開き直してみてください。</div>
@@ -163,34 +163,6 @@
               <optgroup label="定番">
                 <option value="crystal" selected>クリスタル</option>
                 <option value="glass">グラス</option>
-                <option value="bowl">金属ボウル</option>
-                <option value="wood">木</option>
-                <option value="drop">水滴</option>
-                <option value="chime">風鈴</option>
-              </optgroup>
-              <optgroup label="木の音">
-                <option value="hyoshigi">拍子木</option>
-                <option value="woodblock">ウッドブロック</option>
-                <option value="castanet">カスタネット</option>
-                <option value="branch">枝が折れる</option>
-                <option value="knock">ドアノック</option>
-                <option value="bamboo">竹の筒</option>
-                <option value="mokugyo">木魚</option>
-                <option value="logdrum">ログドラム</option>
-                <option value="shogi">将棋の駒</option>
-              </optgroup>
-              <optgroup label="鍵盤（音階で鳴る）">
-                <option value="xylophone">木琴</option>
-                <option value="marimba">マリンバ</option>
-              </optgroup>
-            </select>
-          </div>
-          <div class="field">
-            <label for="ballSound">ボール同士の音</label>
-            <select id="ballSound">
-              <optgroup label="定番">
-                <option value="glass" selected>グラス</option>
-                <option value="crystal">クリスタル</option>
                 <option value="bowl">金属ボウル</option>
                 <option value="wood">木</option>
                 <option value="drop">水滴</option>
@@ -783,20 +755,50 @@
       }
 
       function makeEnvTexture() {
-        // bright studio softboxes on a mid-gray field -> glass highlights
+        // High-resolution studio environment: softboxes, window strips and
+        // floor bounce. Fed through PMREMGenerator in initThree so glass
+        // gets blurred, physically plausible reflections (RoomEnvironment
+        // equivalent for the single-file CDN build, which has no examples/jsm).
+        var W = 2048, H = 1024;
         var cv = document.createElement("canvas");
-        cv.width = 1024; cv.height = 512;
+        cv.width = W; cv.height = H;
         var g = cv.getContext("2d");
-        var grad = g.createLinearGradient(0, 0, 0, 512);
-        grad.addColorStop(0, "#8fa3b8"); grad.addColorStop(0.55, "#4a5866"); grad.addColorStop(1, "#232a33");
-        g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
-        g.fillStyle = "rgba(255,255,255,0.95)";
-        g.fillRect(90, 40, 200, 130);
-        g.fillRect(620, 30, 260, 110);
-        g.fillStyle = "rgba(190,225,255,0.8)";
-        g.fillRect(400, 90, 120, 200);
-        g.fillStyle = "rgba(255,240,200,0.55)";
-        g.fillRect(830, 180, 90, 150);
+        var grad = g.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, "#c9d8e8");
+        grad.addColorStop(0.38, "#8296ab");
+        grad.addColorStop(0.62, "#5a7089");
+        grad.addColorStop(1, "#3d5268");
+        g.fillStyle = grad; g.fillRect(0, 0, W, H);
+        // ceiling wash
+        var ceil = g.createLinearGradient(0, 0, 0, 220);
+        ceil.addColorStop(0, "rgba(255,255,255,0.55)");
+        ceil.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = ceil; g.fillRect(0, 0, W, 220);
+        function softBox(x, y, w, h, color, alpha) {
+          var rg = g.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, Math.max(w, h) * 0.72);
+          rg.addColorStop(0, color);
+          rg.addColorStop(1, "rgba(255,255,255,0)");
+          g.save();
+          g.globalAlpha = alpha;
+          g.fillStyle = rg;
+          g.fillRect(x - w * 0.4, y - h * 0.4, w * 1.8, h * 1.8);
+          g.restore();
+          g.fillStyle = color;
+          g.globalAlpha = Math.min(1, alpha + 0.25);
+          g.fillRect(x, y, w, h);
+          g.globalAlpha = 1;
+        }
+        // key softboxes (crisp white rectangles = the streaks seen on glass)
+        softBox(150, 70, 420, 250, "rgba(255,255,255,0.98)", 0.95);
+        softBox(1240, 55, 520, 210, "rgba(255,255,255,0.96)", 0.9);
+        softBox(820, 160, 190, 360, "rgba(205,232,255,0.92)", 0.8);
+        softBox(1720, 330, 150, 300, "rgba(255,238,205,0.85)", 0.7);
+        softBox(420, 330, 110, 260, "rgba(220,238,255,0.75)", 0.6);
+        // low horizon bounce so the lower hemisphere is not dead black
+        g.fillStyle = "rgba(185,202,220,0.5)";
+        g.fillRect(0, H * 0.68, W, H * 0.06);
+        g.fillStyle = "rgba(158,176,196,0.65)";
+        g.fillRect(0, H * 0.78, W, H * 0.22);
         var tex = new THREE.CanvasTexture(cv);
         tex.mapping = THREE.EquirectangularReflectionMapping;
         tex.colorSpace = THREE.SRGBColorSpace;
@@ -804,49 +806,70 @@
       }
 
       function makeBallMesh(b) {
-        var group = new THREE.Group();
-        var geo = new THREE.SphereGeometry(b.r, 40, 28);
-        // Clear-color glass: transparent physical material with clearcoat.
-        // (Transmission is avoided: the clearcoat approximation stays light
-        // enough for 30 balls and still reads as colored glass.)
+        // Real glass: a single transmissive sphere per ball.
+        // - transmission 1.0 + ior 1.5 gives true refraction of whatever
+        //   is behind the ball (background, table, cup wall).
+        // - thickness + attenuationColor/Distance produce the clear-color
+        //   tint the physical way: white light entering, colored light
+        //   leaving, deeper color through the centre than at the rim —
+        //   exactly how a real colored-glass marble looks. No fake
+        //   highlight blob and no inner core are needed any more.
+        //   Tuning history: the first version (attenuationDistance
+        //   r*0.85, un-lightened tint) absorbed so much light that the
+        //   balls read as dense and dark. The second version over-
+        //   corrected (r*2.4, tint lightened 35% toward white, white
+        //   base color): brightness returned but the hues washed out
+        //   to pale pastels. This version keeps the bright exposure
+        //   and lights untouched and restores saturation only:
+        //   attenuationDistance back to the middle (r*1.6), the
+        //   attenuation tint barely lightened (12% toward white), and
+        //   the base color itself now carries a light tint of the hue
+        //   (55% of the way from white) so even the rim — where the
+        //   attenuation path is short — keeps a clear color instead
+        //   of fading to clear glass.
+        // Dark-background fix: pure transmission (1.0) shows color
+        //   ONLY by light coming through from behind, so a ball
+        //   floating against the dark upper background lost its hue
+        //   and read almost black — physically true for a backlit
+        //   marble, wrong for a colored ball that must keep its
+        //   color anywhere. Transmission is therefore eased to 0.92
+        //   so the (now more saturated) base color contributes a
+        //   little directly, and a very faint emissive in the
+        //   ball's own hue (0.08) keeps a bare floor of color even
+        //   with nothing bright behind it. (An earlier 0.85 / 0.20
+        //   combination overshot: the balls glowed too uniformly
+        //   and stopped responding to the background, so these are
+        //   the pulled-back middle values.) Refraction and env
+        //   reflections are essentially untouched at 0.92.
+        // Transmission in three.js renders the scene once into a shared
+        // transmission target, so 30 transmissive balls stay affordable;
+        // the pixelRatio step-down in setBallCount covers weak GPUs.
+        var base = new THREE.Color(b.color);
+        var white = new THREE.Color(0xffffff);
+        var geo = new THREE.SphereGeometry(b.r, 48, 32);
         var mat = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color(b.color),
+          color: base.clone().lerp(white, 0.22),
+          emissive: base.clone(),
+          emissiveIntensity: 0.08,
           metalness: 0,
-          roughness: 0.06,
-          transparent: true,
-          opacity: 0.52,
+          roughness: 0.04,
+          transmission: 0.92,
+          thickness: b.r * 1.1,
+          ior: 1.5,
+          attenuationColor: base.clone().lerp(white, 0.12),
+          attenuationDistance: b.r * 1.6,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.06,
-          envMapIntensity: 1.7,
-          reflectivity: 0.9,
-          depthWrite: false,
-          side: THREE.FrontSide
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 1.9,
+          specularIntensity: 1.0,
+          specularColor: new THREE.Color(0xffffff)
         });
-        var shell = new THREE.Mesh(geo, mat);
-        shell.renderOrder = 5;
-        group.add(shell);
-        // saturated inner core gives the color its depth through the shell
-        var core = new THREE.Mesh(
-          new THREE.SphereGeometry(b.r * 0.58, 24, 18),
-          new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color(b.color),
-            metalness: 0, roughness: 0.25,
-            transparent: true, opacity: 0.38,
-            clearcoat: 0.6, envMapIntensity: 0.9, depthWrite: false
-          })
-        );
-        core.renderOrder = 4;
-        group.add(core);
-        // crisp highlight spot toward the key light
-        var hl = new THREE.Mesh(
-          new THREE.SphereGeometry(b.r * 0.20, 12, 10),
-          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false })
-        );
-        hl.position.set(-b.r * 0.38, b.r * 0.48, b.r * 0.52);
-        hl.renderOrder = 6;
-        group.add(hl);
-        group.position.set(b.x, b.y, b.z);
-        return group;
+        var mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = false;
+        mesh.renderOrder = 5;
+        mesh.position.set(b.x, b.y, b.z);
+        return mesh;
       }
 
       function syncMeshes() {
@@ -863,9 +886,21 @@
         while (balls.length < n) balls.push(makeBall());
         while (balls.length > n) {
           var removed = balls.pop();
-          if (removed.mesh && scene) scene.remove(removed.mesh);
+          if (removed.mesh && scene) {
+            scene.remove(removed.mesh);
+            if (removed.mesh.geometry) removed.mesh.geometry.dispose();
+            if (removed.mesh.material) removed.mesh.material.dispose();
+          }
         }
         syncMeshes();
+        // Transmission cost scales with fill rate: step the pixel ratio
+        // down as the ball count grows so 30 balls stay smooth.
+        if (renderer) {
+          var dpr = window.devicePixelRatio || 1;
+          var cap = n > 20 ? 1.5 : (n > 12 ? 1.75 : 2);
+          renderer.setPixelRatio(Math.min(dpr, cap));
+          resize();
+        }
       }
 
       function resetBalls() {
@@ -896,14 +931,29 @@
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.05;
+        renderer.toneMappingExposure = 1.26;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         stageWrap.insertBefore(renderer.domElement, stageHint);
 
         scene = new THREE.Scene();
-        var bgTex = new THREE.CanvasTexture(makeGradientTexture(64, 512, [[0, "#334154"], [0.55, "#1a2330"], [1, "#0d1219"]]));
+        var bgTex = new THREE.CanvasTexture(makeGradientTexture(64, 512, [[0, "#5a7089"], [0.5, "#3a4e66"], [0.78, "#2e4258"], [1, "#243447"]]));
         bgTex.colorSpace = THREE.SRGBColorSpace;
         scene.background = bgTex;
-        scene.environment = makeEnvTexture();
+        // Environment via PMREM: the equirect studio texture is blurred
+        // into a proper image-based-lighting environment (the CDN build
+        // ships no RoomEnvironment module, so this is its equivalent).
+        // Fall back to the raw equirect texture if PMREM is unavailable.
+        var envTex = makeEnvTexture();
+        try {
+          var pmrem = new THREE.PMREMGenerator(renderer);
+          pmrem.compileEquirectangularShader();
+          var envRT = pmrem.fromEquirectangular(envTex);
+          scene.environment = envRT.texture;
+          pmrem.dispose();
+        } catch (e) {
+          scene.environment = envTex;
+        }
 
         camera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 100);
         camera.position.set(0, 4.6, 10.6);   // fixed viewpoint: no controls attached
@@ -911,79 +961,160 @@
 
         var amb = new THREE.AmbientLight(0xdfeaf5, 0.55);
         scene.add(amb);
-        var key = new THREE.DirectionalLight(0xffffff, 1.6);
-        key.position.set(-4, 8, 5);
+        var key = new THREE.DirectionalLight(0xffffff, 2.9);
+        key.position.set(-4.5, 9, 5.5);
+        key.castShadow = true;
+        key.shadow.mapSize.set(2048, 2048);
+        key.shadow.camera.left = -6; key.shadow.camera.right = 6;
+        key.shadow.camera.top = 8; key.shadow.camera.bottom = -3;
+        key.shadow.camera.near = 2; key.shadow.camera.far = 26;
+        key.shadow.bias = -0.0004;
+        key.shadow.normalBias = 0.02;
+        key.shadow.radius = 6;
         scene.add(key);
-        var fill = new THREE.DirectionalLight(0xbfd9ff, 0.6);
+        var fill = new THREE.DirectionalLight(0xbfd9ff, 1.05);
         fill.position.set(5, 3, -4);
         scene.add(fill);
-        var under = new THREE.PointLight(0xffe9c4, 12, 14);
+        // camera-side front fill: without it, a ball floating up
+        // against the dark background had no light source on the
+        // face the viewer actually sees, so its front went black.
+        // Aimed from just above the camera position; deliberately
+        // modest so it lifts the front faces without flattening
+        // the key/rim modelling. (0.85 in the first version was
+        // too much together with the ball emissive; 0.5 is the
+        // pulled-back value.)
+        var front = new THREE.DirectionalLight(0xfff4e0, 0.5);
+        front.position.set(0.5, 5.5, 9);
+        scene.add(front);
+        var rimLight = new THREE.DirectionalLight(0xfff1d6, 1.15);
+        rimLight.position.set(1.5, 5, -7);
+        scene.add(rimLight);
+        var under = new THREE.PointLight(0xffe9c4, 10, 14, 1.6);
         under.position.set(0, 0.6, 3.2);
         scene.add(under);
 
-        // table surface under the glass
+        // Table: satin surface that takes the soft shadow and throws a
+        // faint clearcoat reflection of the environment back at the glass.
         var table = new THREE.Mesh(
-          new THREE.CircleGeometry(9, 48),
-          new THREE.MeshStandardMaterial({ color: 0x2a3442, roughness: 0.9, metalness: 0 })
+          new THREE.CircleGeometry(11, 64),
+          new THREE.MeshPhysicalMaterial({
+            color: 0x4a5866, roughness: 0.32, metalness: 0.05,
+            clearcoat: 0.55, clearcoatRoughness: 0.28,
+            envMapIntensity: 0.9
+          })
         );
         table.rotation.x = -Math.PI / 2;
         table.position.y = -0.02;
+        table.receiveShadow = true;
         scene.add(table);
+        // soft dark contact pool directly under the cup (grounds it even
+        // where the shadow map is faint through the glass)
+        var poolCv = document.createElement("canvas");
+        poolCv.width = poolCv.height = 256;
+        var pg = poolCv.getContext("2d");
+        var pgrad = pg.createRadialGradient(128, 128, 20, 128, 128, 128);
+        pgrad.addColorStop(0, "rgba(0,0,0,0.42)");
+        pgrad.addColorStop(0.62, "rgba(0,0,0,0.20)");
+        pgrad.addColorStop(1, "rgba(0,0,0,0)");
+        pg.fillStyle = pgrad; pg.fillRect(0, 0, 256, 256);
+        var poolTex = new THREE.CanvasTexture(poolCv);
+        var pool = new THREE.Mesh(
+          new THREE.CircleGeometry(CUP_R + 1.15, 48),
+          new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false })
+        );
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.y = 0.005;
+        pool.renderOrder = 1;
+        scene.add(pool);
 
-        // ---- the glass cup ----
+        // ---- the glass cup: real thickness, built from geometry ----
+        // Transmission is deliberately limited to the balls (see report):
+        // the cup uses a high-quality transparent physical material with
+        // ior / thickness / clearcoat, and its thickness is carried by the
+        // geometry itself — outer wall + inner wall + a rim ring joining
+        // them + a heavy bottom — so edges catch light like real glass.
+        var WALL_T = 0.08; // glass wall thickness in world units (thinned from 0.11 so the cup reads lighter and steals less color from the balls)
+        var cupTopY = FLOOR_Y + CUP_H - 0.02;
         var glassMat = new THREE.MeshPhysicalMaterial({
-          color: 0xeaf6ff, metalness: 0, roughness: 0.03,
-          transparent: true, opacity: 0.13,
+          color: 0xffffff, metalness: 0, roughness: 0.03,
+          transparent: true, opacity: 0.06,
           clearcoat: 1.0, clearcoatRoughness: 0.03,
-          envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide
+          envMapIntensity: 1.9, depthWrite: false, side: THREE.DoubleSide,
+          ior: 1.5, thickness: WALL_T,
+          specularIntensity: 1.0
         });
-        var wall = new THREE.Mesh(
-          new THREE.CylinderGeometry(CUP_R + 0.05, CUP_R + 0.01, CUP_H, 72, 1, true),
+        var glassInnerMat = glassMat.clone();
+        glassInnerMat.opacity = 0.04;
+        // outer wall
+        var wallOuter = new THREE.Mesh(
+          new THREE.CylinderGeometry(CUP_R + WALL_T, CUP_R + WALL_T - 0.03, CUP_H, 96, 1, true),
           glassMat
         );
-        wall.position.y = FLOOR_Y + CUP_H / 2 - 0.02;
-        wall.renderOrder = 10;
-        scene.add(wall);
-
-        var bottom = new THREE.Mesh(
-          new THREE.CylinderGeometry(CUP_R + 0.06, CUP_R + 0.10, 0.18, 72),
-          new THREE.MeshPhysicalMaterial({
-            color: 0xdff2ff, metalness: 0, roughness: 0.05,
-            transparent: true, opacity: 0.28,
-            clearcoat: 1.0, envMapIntensity: 1.3, depthWrite: false
-          })
+        wallOuter.position.y = FLOOR_Y + CUP_H / 2 - 0.02;
+        wallOuter.renderOrder = 10;
+        scene.add(wallOuter);
+        // inner wall (its top stops at the inner floor of the rim)
+        var wallInner = new THREE.Mesh(
+          new THREE.CylinderGeometry(CUP_R, CUP_R - 0.02, CUP_H - 0.06, 96, 1, true),
+          glassInnerMat
         );
-        bottom.position.y = 0.07;
-        bottom.renderOrder = 9;
-        scene.add(bottom);
-
+        wallInner.position.y = FLOOR_Y + (CUP_H - 0.06) / 2 - 0.02;
+        wallInner.renderOrder = 10;
+        scene.add(wallInner);
+        // rim: rounded ring joining outer and inner walls at the lip
         var rim = new THREE.Mesh(
-          new THREE.TorusGeometry(CUP_R + 0.05, 0.045, 14, 90),
+          new THREE.TorusGeometry(CUP_R + WALL_T / 2, WALL_T / 2 + 0.012, 20, 128),
           new THREE.MeshPhysicalMaterial({
-            color: 0xf2faff, metalness: 0, roughness: 0.02,
-            transparent: true, opacity: 0.4,
-            clearcoat: 1.0, envMapIntensity: 1.8, depthWrite: false
+            color: 0xffffff, metalness: 0, roughness: 0.02,
+            transparent: true, opacity: 0.24,
+            clearcoat: 1.0, clearcoatRoughness: 0.02,
+            envMapIntensity: 1.9, depthWrite: false,
+            ior: 1.5, thickness: WALL_T, specularIntensity: 1.0
           })
         );
         rim.rotation.x = Math.PI / 2;
-        rim.position.y = FLOOR_Y + CUP_H - 0.02;
+        rim.position.y = cupTopY;
         rim.renderOrder = 11;
         scene.add(rim);
-
-        // faint vertical sheen strips on the glass, sells the cylinder
-        var sheenMat = new THREE.MeshBasicMaterial({
-          color: 0xffffff, transparent: true, opacity: 0.07,
-          depthWrite: false, side: THREE.DoubleSide
-        });
-        for (var sIdx = 0; sIdx < 2; sIdx++) {
-          var sheen = new THREE.Mesh(
-            new THREE.CylinderGeometry(CUP_R + 0.055, CUP_R + 0.055, CUP_H * 0.92, 12, 1, true, sIdx === 0 ? 2.55 : 3.6, 0.30),
-            sheenMat
-          );
-          sheen.position.y = FLOOR_Y + CUP_H / 2 - 0.02;
-          sheen.renderOrder = 10;
-          scene.add(sheen);
-        }
+        // flat annulus closing the top of the wall between the two skins
+        var lip = new THREE.Mesh(
+          new THREE.RingGeometry(CUP_R - 0.01, CUP_R + WALL_T + 0.01, 96),
+          glassMat
+        );
+        lip.rotation.x = -Math.PI / 2;
+        lip.position.y = cupTopY;
+        lip.renderOrder = 11;
+        scene.add(lip);
+        // heavy glass bottom: thick disc + a slightly domed inner floor
+        var bottom = new THREE.Mesh(
+          new THREE.CylinderGeometry(CUP_R + WALL_T, CUP_R + WALL_T + 0.05, 0.34, 96),
+          new THREE.MeshPhysicalMaterial({
+            color: 0xffffff, metalness: 0, roughness: 0.04,
+            transparent: true, opacity: 0.15,
+            clearcoat: 1.0, clearcoatRoughness: 0.04,
+            envMapIntensity: 1.5, depthWrite: false,
+            ior: 1.5, thickness: 0.22, specularIntensity: 1.0
+          })
+        );
+        bottom.position.y = 0.15;
+        bottom.renderOrder = 9;
+        bottom.castShadow = true;
+        bottom.receiveShadow = true;
+        scene.add(bottom);
+        var innerFloor = new THREE.Mesh(
+          new THREE.CircleGeometry(CUP_R + 0.01, 96),
+          new THREE.MeshPhysicalMaterial({
+            color: 0xffffff, metalness: 0, roughness: 0.05,
+            transparent: true, opacity: 0.08,
+            clearcoat: 1.0, envMapIntensity: 1.2, depthWrite: false,
+            ior: 1.5, thickness: 0.12
+          })
+        );
+        innerFloor.rotation.x = -Math.PI / 2;
+        innerFloor.position.y = FLOOR_Y + 0.005;
+        innerFloor.renderOrder = 8;
+        innerFloor.receiveShadow = true;
+        scene.add(innerFloor);
 
         threeOK = true;
         resize();
